@@ -6,6 +6,7 @@ struct ContentView: View {
     @State private var tipPercent: Double = 18
     @State private var peopleCount: Int = 1
     @FocusState private var isBillFocused: Bool
+    @State private var consent = AdsConsent.shared
 
     private let presetTips: [Double] = [15, 18, 20, 25]
     private let tipRange: ClosedRange<Double> = 0...50
@@ -27,12 +28,32 @@ struct ContentView: View {
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 8)
+                // Keep a comfortable reading width on iPad.
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Tip")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        Link(destination: AppConfig.privacyPolicyURL) {
+                            Label("Privacy Policy", systemImage: "hand.raised")
+                        }
+                        if consent.isPrivacyOptionsRequired {
+                            Button {
+                                Task { await consent.presentPrivacyOptions() }
+                            } label: {
+                                Label("Privacy Settings", systemImage: "slider.horizontal.3")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .accessibilityLabel("More")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Reset", action: reset)
                         .disabled(billAmount == nil && tipPercent == 18 && peopleCount == 1)
@@ -46,12 +67,16 @@ struct ContentView: View {
             // the inputs. It collapses while typing so it doesn't ride up above the
             // keyboard; collapsing (rather than removing) keeps the loaded ad.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                BannerAdView()
-                    .frame(height: isBillFocused ? 0 : nil)
-                    .clipped()
-                    .accessibilityHidden(isBillFocused)
+                // No ad is requested until consent allows it.
+                if consent.canRequestAds {
+                    BannerAdView()
+                        .frame(height: isBillFocused ? 0 : nil)
+                        .clipped()
+                        .accessibilityHidden(isBillFocused)
+                }
             }
         }
+        .task { await consent.gatherConsent() }
     }
 
     // MARK: - Cards

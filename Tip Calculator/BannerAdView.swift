@@ -4,9 +4,6 @@ import GoogleMobileAds
 /// A single anchored adaptive banner. It collapses to zero height until an ad
 /// actually loads, so the layout never shows an empty box or jumps around.
 struct BannerAdView: View {
-    /// Google's test adaptive banner unit. Replace with your own before release.
-    static let adUnitID = "ca-app-pub-3940256099942544/2435281174"
-
     @State private var isLoaded = false
     /// Width available to the banner, measured from the layout (not the screen).
     @State private var availableWidth: CGFloat = 0
@@ -45,7 +42,6 @@ struct BannerAdView: View {
             isLoaded = false
             availableWidth = newWidth
         }
-        .accessibilityLabel("Advertisement")
     }
 }
 
@@ -60,7 +56,7 @@ private struct BannerViewContainer: UIViewRepresentable {
     func makeUIView(context: Context) -> BannerView {
         // The size is fixed at creation; a width change recreates this view (see .id above).
         let banner = BannerView(adSize: adSize)
-        banner.adUnitID = BannerAdView.adUnitID
+        banner.adUnitID = AppConfig.bannerAdUnitID
         banner.delegate = context.coordinator
         return banner
     }

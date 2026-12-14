@@ -1,11 +1,7 @@
 import SwiftUI
-import GoogleMobileAds
 
 @main struct MyApp: App {
-    init() {
-        MobileAds.shared.start(completionHandler: nil)
-    }
-
+    // The Mobile Ads SDK is started by AdsConsent, only after consent allows it.
     var body: some Scene {
         WindowGroup {
             ContentView()
