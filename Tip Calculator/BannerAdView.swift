@@ -19,12 +19,30 @@ struct BannerAdView: View {
             if availableWidth > 0 {
                 BannerViewContainer(adSize: adSize, isLoaded: $isLoaded)
                     .frame(width: adSize.size.width, height: adSize.size.height)
+                    // A new width (e.g. rotation) gets a brand-new banner. Assigning
+                    // adSize to an existing BannerView is unreliable in this SDK: it can
+                    // come back at a different size (e.g. doubled) and render too wide
+                    // or fail with "Ad size will not fit on screen".
+                    .id(adSize.size.width)
             }
         }
-        .frame(maxWidth: .infinity)
+        // minWidth: 0 makes this take exactly the offered width, so the banner
+        // can never widen the container it is measured from.
+        .frame(minWidth: 0, maxWidth: .infinity)
         .frame(height: isLoaded ? adSize.size.height : 0)
         .clipped()
+        // A quiet band of its own, set apart by a hairline, so the ad reads as
+        // separate from the calculator. It has no padding or divider until an ad loads.
+        .padding(.vertical, isLoaded ? 6 : 0)
+        .background(.bar)
+        .overlay(alignment: .top) {
+            if isLoaded { Divider() }
+        }
+        .animation(.easeOut(duration: 0.25), value: isLoaded)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
+            guard newWidth != availableWidth else { return }
+            // Collapse while the replacement banner loads.
+            isLoaded = false
             availableWidth = newWidth
         }
         .accessibilityLabel("Advertisement")
@@ -40,21 +58,17 @@ private struct BannerViewContainer: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> BannerView {
+        // The size is fixed at creation; a width change recreates this view (see .id above).
         let banner = BannerView(adSize: adSize)
         banner.adUnitID = BannerAdView.adUnitID
         banner.delegate = context.coordinator
-        context.coordinator.banner = banner
         return banner
     }
 
     func updateUIView(_ banner: BannerView, context: Context) {
-        // Only reload when the width changes (e.g. rotation), not on every SwiftUI update.
-        guard context.coordinator.loadedWidth != adSize.size.width, adSize.size.width > 0 else { return }
-        context.coordinator.loadedWidth = adSize.size.width
-        // The banner was created with this size; only reassign on a real change (e.g. rotation).
-        if !CGSizeEqualToSize(banner.adSize.size, adSize.size) {
-            banner.adSize = adSize
-        }
+        // Load once per banner, not on every SwiftUI update.
+        guard !context.coordinator.didRequestLoad else { return }
+        context.coordinator.didRequestLoad = true
         // The root view controller is only available once the view is in a window,
         // so defer the load to the next run loop pass.
         DispatchQueue.main.async {
@@ -65,8 +79,7 @@ private struct BannerViewContainer: UIViewRepresentable {
 
     final class Coordinator: NSObject, BannerViewDelegate {
         @Binding var isLoaded: Bool
-        weak var banner: BannerView?
-        var loadedWidth: CGFloat = 0
+        var didRequestLoad = false
 
         init(isLoaded: Binding<Bool>) {
             _isLoaded = isLoaded
