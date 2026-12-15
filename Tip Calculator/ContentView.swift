@@ -1,20 +1,24 @@
 import SwiftUI
 
 struct ContentView: View {
+    private static let defaultTip = 18
+    private static let presetTips = [15, 18, 20, 25]
+
     /// Optional so the field starts empty (showing its placeholder) instead of "$0.00".
     @State private var billAmount: Double?
-    @State private var tipPercent: Double = 18
-    @State private var peopleCount: Int = 1
+    @State private var tipPercent = defaultTip
+    @State private var peopleCount = 1
     @FocusState private var isBillFocused: Bool
-    @State private var consent = AdsConsent.shared
 
-    private let presetTips: [Double] = [15, 18, 20, 25]
-    private let tipRange: ClosedRange<Double> = 0...50
-    private let peopleRange: ClosedRange<Int> = 1...20
+    private let consent = AdsConsent.shared
     private let currencyCode = Locale.current.currency?.identifier ?? "USD"
 
     private var calculator: TipCalculator {
-        TipCalculator(billAmount: billAmount ?? 0, tipPercent: tipPercent, peopleCount: peopleCount)
+        TipCalculator(billAmount: billAmount ?? 0, tipPercent: Double(tipPercent), peopleCount: peopleCount)
+    }
+
+    private var isAtDefaults: Bool {
+        billAmount == nil && tipPercent == Self.defaultTip && peopleCount == 1
     }
 
     var body: some View {
@@ -28,8 +32,7 @@ struct ContentView: View {
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 8)
-                // Keep a comfortable reading width on iPad.
-                .frame(maxWidth: 560)
+                .frame(maxWidth: 560) // comfortable width on iPad
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -37,37 +40,20 @@ struct ContentView: View {
             .navigationTitle("Tip")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Link(destination: AppConfig.privacyPolicyURL) {
-                            Label("Privacy Policy", systemImage: "hand.raised")
-                        }
-                        if consent.isPrivacyOptionsRequired {
-                            Button {
-                                Task { await consent.presentPrivacyOptions() }
-                            } label: {
-                                Label("Privacy Settings", systemImage: "slider.horizontal.3")
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .accessibilityLabel("More")
-                    }
-                }
+                ToolbarItem(placement: .topBarLeading) { moreMenu }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Reset", action: reset)
-                        .disabled(billAmount == nil && tipPercent == 18 && peopleCount == 1)
+                        .disabled(isAtDefaults)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Done") { isBillFocused = false }
                 }
             }
-            // The ad is anchored below the content in its own band, never overlapping
-            // the inputs. It collapses while typing so it doesn't ride up above the
-            // keyboard; collapsing (rather than removing) keeps the loaded ad.
+            // The ad sits in its own band below the content and is only requested once
+            // consent allows it. While typing it collapses (keeping the loaded ad)
+            // so it doesn't ride up above the keyboard.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                // No ad is requested until consent allows it.
                 if consent.canRequestAds {
                     BannerAdView()
                         .frame(height: isBillFocused ? 0 : nil)
@@ -82,13 +68,11 @@ struct ContentView: View {
     // MARK: - Cards
 
     private var resultCard: some View {
-        VStack(spacing: 6) {
-            Text(peopleCount == 1 ? "Total" : "Each person pays")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+        let isSplit = peopleCount > 1
+        return VStack(spacing: 6) {
+            cardTitle(isSplit ? "Each person pays" : "Total")
 
-            Text(peopleCount == 1 ? calculator.total : calculator.amountPerPerson,
-                 format: .currency(code: currencyCode))
+            Text(isSplit ? calculator.amountPerPerson : calculator.total, format: .currency(code: currencyCode))
                 .font(.system(size: 52, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .contentTransition(.numericText())
@@ -97,7 +81,7 @@ struct ContentView: View {
 
             HStack(spacing: 20) {
                 summaryItem("Tip", calculator.tipAmount)
-                if peopleCount > 1 {
+                if isSplit {
                     summaryItem("Total", calculator.total)
                 }
             }
@@ -113,9 +97,7 @@ struct ContentView: View {
 
     private var billCard: some View {
         card {
-            Text("Bill")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            cardTitle("Bill")
             TextField("Enter amount", value: $billAmount, format: .currency(code: currencyCode))
                 .keyboardType(.decimalPad)
                 .focused($isBillFocused)
@@ -129,60 +111,46 @@ struct ContentView: View {
     private var tipCard: some View {
         card {
             HStack {
-                Text("Tip")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                cardTitle("Tip")
                 Spacer()
-                StepperControl(
-                    label: "\(Int(tipPercent))%",
-                    canDecrement: tipPercent > tipRange.lowerBound,
-                    canIncrement: tipPercent < tipRange.upperBound,
-                    decrement: { tipPercent -= 1 },
-                    increment: { tipPercent += 1 }
-                )
-                .accessibilityLabel("Tip percentage")
-                .accessibilityValue("\(Int(tipPercent)) percent")
+                StepperControl("Tip percentage", value: $tipPercent, in: 0...50) { "\($0)%" }
             }
 
             HStack(spacing: 8) {
-                ForEach(presetTips, id: \.self) { percent in
-                    let isSelected = tipPercent == percent
-                    Button {
-                        tipPercent = percent
-                    } label: {
-                        Text("\(Int(percent))%")
-                            .font(.body.weight(.medium))
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(isSelected ? Color.white : Color.primary)
-                    .background(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary),
-                                in: .rect(cornerRadius: 10))
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                ForEach(Self.presetTips, id: \.self) { percent in
+                    presetButton(percent)
                 }
             }
-            .sensoryFeedback(.selection, trigger: tipPercent)
         }
+        .sensoryFeedback(.selection, trigger: tipPercent)
     }
 
     private var splitCard: some View {
         card {
             HStack {
-                Text("Split")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                cardTitle("Split")
                 Spacer()
-                StepperControl(
-                    label: "\(peopleCount) \(peopleCount == 1 ? "person" : "people")",
-                    canDecrement: peopleCount > peopleRange.lowerBound,
-                    canIncrement: peopleCount < peopleRange.upperBound,
-                    decrement: { peopleCount -= 1 },
-                    increment: { peopleCount += 1 }
-                )
-                .accessibilityLabel("Number of people")
-                .accessibilityValue("\(peopleCount)")
+                StepperControl("Number of people", value: $peopleCount, in: 1...20) {
+                    $0 == 1 ? "1 person" : "\($0) people"
+                }
             }
-            .sensoryFeedback(.selection, trigger: peopleCount)
+        }
+        .sensoryFeedback(.selection, trigger: peopleCount)
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Link(destination: AppConfig.privacyPolicyURL) {
+                Label("Privacy Policy", systemImage: "hand.raised")
+            }
+            if consent.isPrivacyOptionsRequired {
+                Button("Privacy Settings", systemImage: "slider.horizontal.3") {
+                    Task { await consent.presentPrivacyOptions() }
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .accessibilityLabel("More")
         }
     }
 
@@ -193,6 +161,28 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
             .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+    }
+
+    private func cardTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+    }
+
+    private func presetButton(_ percent: Int) -> some View {
+        let isSelected = tipPercent == percent
+        return Button {
+            tipPercent = percent
+        } label: {
+            Text("\(percent)%")
+                .font(.body.weight(.medium))
+                .frame(maxWidth: .infinity, minHeight: 40)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(isSelected ? Color.white : Color.primary)
+        .background(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary),
+                    in: .rect(cornerRadius: 10))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func summaryItem(_ title: String, _ value: Double) -> some View {
@@ -209,45 +199,62 @@ struct ContentView: View {
     private func reset() {
         withAnimation(.snappy) {
             billAmount = nil
-            tipPercent = 18
+            tipPercent = Self.defaultTip
             peopleCount = 1
         }
         isBillFocused = false
     }
 }
 
-/// Compact − value + control used for tip percentage and party size.
+/// Compact − value + control for a whole number within a range.
 private struct StepperControl: View {
-    let label: String
-    let canDecrement: Bool
-    let canIncrement: Bool
-    let decrement: () -> Void
-    let increment: () -> Void
+    let title: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    let format: (Int) -> String
+
+    init(_ title: String, value: Binding<Int>, in range: ClosedRange<Int>,
+         format: @escaping (Int) -> String) {
+        self.title = title
+        self._value = value
+        self.range = range
+        self.format = format
+    }
 
     var body: some View {
         HStack(spacing: 12) {
-            button("minus", enabled: canDecrement, action: decrement)
-            Text(label)
+            stepButton("minus", by: -1)
+            Text(format(value))
                 .font(.body.weight(.semibold))
                 .monospacedDigit()
                 .frame(minWidth: 72)
                 .contentTransition(.numericText())
-            button("plus", enabled: canIncrement, action: increment)
+            stepButton("plus", by: 1)
         }
         .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(format(value))
         .accessibilityAdjustableAction { direction in
             switch direction {
-            case .increment: if canIncrement { increment() }
-            case .decrement: if canDecrement { decrement() }
+            case .increment: step(by: 1)
+            case .decrement: step(by: -1)
             @unknown default: break
             }
         }
     }
 
-    private func button(_ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation(.snappy) { action() }
-        } label: {
+    private func canStep(by delta: Int) -> Bool {
+        range.contains(value + delta)
+    }
+
+    private func step(by delta: Int) {
+        guard canStep(by: delta) else { return }
+        withAnimation(.snappy) { value += delta }
+    }
+
+    private func stepButton(_ symbol: String, by delta: Int) -> some View {
+        let enabled = canStep(by: delta)
+        return Button { step(by: delta) } label: {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
                 .frame(width: 36, height: 36)
