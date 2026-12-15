@@ -65,7 +65,7 @@
         "CURRENT_PROJECT_VERSION": "1",
         "ENABLE_PREVIEWS": "YES",
         "GAD_APPLICATION_ID[config=Debug]": "ca-app-pub-3940256099942544~1458002511",
-        "GAD_APPLICATION_ID[config=Release]": "ca-app-pub-3940256099942544~1458002511",
+        "GAD_APPLICATION_ID[config=Release]": "ca-app-pub-4378958434083640~7781086271",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "Tip Calculator/Info.plist",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
