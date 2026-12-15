@@ -1,0 +1,18 @@
+# Tip Calculator privacy policy site for ZimaOS: a single nginx container.
+# Publish it with your existing Cloudflare Tunnel container (see README.md).
+#
+# Before installing, copy the "site" folder to /DATA/AppData/tip-privacy/site
+# so that /DATA/AppData/tip-privacy/site/privacy/index.html exists.
+
+name: tip-privacy
+
+services:
+  web:
+    image: nginx:1.27-alpine
+    container_name: tip-privacy-web
+    restart: unless-stopped
+    volumes:
+      - /DATA/AppData/tip-privacy/site:/usr/share/nginx/html:ro
+    ports:
+      # http://<zima-ip>:8088/privacy/  (ZimaOS uses port 80 for its own dashboard.)
+      - "8088:80"
