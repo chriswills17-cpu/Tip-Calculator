@@ -4,9 +4,14 @@ import GoogleMobileAds
 /// A single anchored adaptive banner. It collapses to zero height until an ad
 /// actually loads, so the layout never shows an empty box or jumps around.
 struct BannerAdView: View {
+    /// Hides the banner without discarding the loaded ad.
+    var isCollapsed = false
+
     @State private var isLoaded = false
     /// Width available to the banner, measured from the layout (not the screen).
     @State private var availableWidth: CGFloat = 0
+
+    private var isShown: Bool { isLoaded && !isCollapsed }
 
     var body: some View {
         // Size the ad from the measured width, and use that same size for the frame,
@@ -26,16 +31,17 @@ struct BannerAdView: View {
         // minWidth: 0 makes this take exactly the offered width, so the banner
         // can never widen the container it is measured from.
         .frame(minWidth: 0, maxWidth: .infinity)
-        .frame(height: isLoaded ? adSize.size.height : 0)
+        .frame(height: isShown ? adSize.size.height : 0)
         .clipped()
         // A quiet band of its own, set apart by a hairline, so the ad reads as
         // separate from the calculator. It has no padding or divider until an ad loads.
-        .padding(.vertical, isLoaded ? 6 : 0)
-        .background(.bar)
+        .padding(.vertical, isShown ? 6 : 0)
+        // The background also fills the safe area, so content can't show around the ad.
+        .background(isShown ? AnyShapeStyle(.bar) : AnyShapeStyle(.clear))
         .overlay(alignment: .top) {
-            if isLoaded { Divider() }
+            if isShown { Divider() }
         }
-        .animation(.easeOut(duration: 0.25), value: isLoaded)
+        .animation(.easeOut(duration: 0.25), value: isShown)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
             guard newWidth != availableWidth else { return }
             // Collapse while the replacement banner loads.
