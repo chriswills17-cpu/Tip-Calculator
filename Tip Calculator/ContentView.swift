@@ -6,8 +6,10 @@ struct ContentView: View {
 
     /// Optional so the field starts empty (showing its placeholder) instead of "$0.00".
     @State private var billAmount: Double?
-    @State private var tipPercent = defaultTip
     @State private var peopleCount = 1
+    // Tip preferences are remembered between launches; Reset leaves them alone.
+    @AppStorage("tipPercent") private var tipPercent = defaultTip
+    @AppStorage("roundsUpTip") private var roundsUpTip = false
     @FocusState private var isBillFocused: Bool
     /// Changing this recreates the bill field (see billCard).
     @State private var billFieldID = 0
@@ -16,11 +18,12 @@ struct ContentView: View {
     private let currencyCode = Locale.current.currency?.identifier ?? "USD"
 
     private var calculator: TipCalculator {
-        TipCalculator(billAmount: billAmount ?? 0, tipPercent: Double(tipPercent), peopleCount: peopleCount)
+        TipCalculator(billAmount: billAmount ?? 0, tipPercent: Double(tipPercent),
+                      peopleCount: peopleCount, roundsUpTip: roundsUpTip)
     }
 
-    private var isAtDefaults: Bool {
-        billAmount == nil && tipPercent == Self.defaultTip && peopleCount == 1
+    private var isCleared: Bool {
+        billAmount == nil && peopleCount == 1
     }
 
     var body: some View {
@@ -45,7 +48,7 @@ struct ContentView: View {
                 ToolbarItem(placement: .topBarLeading) { moreMenu }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Reset", action: reset)
-                        .disabled(isAtDefaults)
+                        .disabled(isCleared)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -127,6 +130,8 @@ struct ContentView: View {
                     presetButton(percent)
                 }
             }
+
+            Toggle(isOn: $roundsUpTip) { cardTitle("Round up tip") }
         }
         .sensoryFeedback(.selection, trigger: tipPercent)
     }
@@ -210,19 +215,24 @@ struct ContentView: View {
 
     @ViewBuilder
     private var summaryItems: some View {
-        summaryItem("Tip", calculator.tipAmount)
+        summaryItem("Tip", calculator.tipAmount, percent: calculator.effectiveTipPercent)
         if peopleCount > 1 {
             summaryItem("Total", calculator.total)
         }
     }
 
-    private func summaryItem(_ title: String, _ value: Double) -> some View {
+    private func summaryItem(_ title: String, _ value: Double, percent: Double? = nil) -> some View {
         HStack(spacing: 4) {
             Text(title).foregroundStyle(.secondary)
             Text(value, format: .currency(code: currencyCode))
                 .fontWeight(.medium)
                 .monospacedDigit()
                 .contentTransition(.numericText())
+            if let percent {
+                Text("(\((percent / 100).formatted(.percent.precision(.fractionLength(0...1)))))")
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
         }
         .font(.subheadline)
     }
@@ -230,7 +240,6 @@ struct ContentView: View {
     private func reset() {
         withAnimation(.snappy) {
             billAmount = nil
-            tipPercent = Self.defaultTip
             peopleCount = 1
         }
         isBillFocused = false
